@@ -191,7 +191,7 @@ export default function Home({ locale, trending, initial }: { locale: Locale; tr
         </footer>
       </div>
 
-      {judge && result && <JudgeSheet key={judge.id} judge={judge} result={result} t={t} onNav={setJudge} onClose={() => setJudge(null)} />}
+      {judge && result && <JudgeSheet judge={judge} result={result} t={t} onNav={setJudge} onClose={() => setJudge(null)} />}
     </div>
   );
 }
@@ -351,12 +351,13 @@ const SHEET_TRAITS = ['gender', 'orientation', 'politics', 'income', 'religion',
 function JudgeSheet({ judge: j, result, t, onNav, onClose }: { judge: Judge; result: Result; t: Dict; onNav: (j: Judge) => void; onClose: () => void }) {
   const go = (d: number) => onNav(JUDGES[(j.id - 1 + d + JUDGES.length) % JUDGES.length]);
   const v = result.votes[j.id - 1];
-  const [why, setWhy] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [whys, setWhys] = useState<Record<number, string>>({}); // per judge, so flipping back keeps answers
+  const [busy, setBusy] = useState(0);
+  const why = whys[j.id];
   const closeRef = useRef<HTMLButtonElement>(null);
 
+  useEffect(() => closeRef.current?.focus(), []);
   useEffect(() => {
-    closeRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
       else if (e.key === 'ArrowLeft') go(-1);
@@ -364,17 +365,20 @@ function JudgeSheet({ judge: j, result, t, onNav, onClose }: { judge: Judge; res
     };
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
-  }, [onClose]); // eslint-disable-line react-hooks/exhaustive-deps -- the sheet remounts per judge (key), so go() is fresh
+  }, [onClose, go]);
 
   async function ask() {
-    setBusy(true);
+    const id = j.id;
+    let text: string;
+    setBusy(id);
     try {
-      const d = await (await fetch('/api/why', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: result.id, judge: j.id }) })).json();
-      setWhy(d.status === 'ok' ? `“${d.text}”` : d.status === 'limit' ? t.errors.whyLimit : t.errors[d.status] ?? t.errors.error);
+      const d = await (await fetch('/api/why', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: result.id, judge: id }) })).json();
+      text = d.status === 'ok' ? `“${d.text}”` : d.status === 'limit' ? t.errors.whyLimit : t.errors[d.status] ?? t.errors.error;
     } catch {
-      setWhy(t.errors.error);
+      text = t.errors.error;
     }
-    setBusy(false);
+    setWhys((w) => ({ ...w, [id]: text }));
+    setBusy((b) => (b === id ? 0 : b));
   }
 
   return (
@@ -412,8 +416,8 @@ function JudgeSheet({ judge: j, result, t, onNav, onClose }: { judge: Judge; res
           (why ? (
             <p className="why">{why}</p>
           ) : (
-            <button className="pill why-btn" onClick={ask} disabled={busy}>
-              {busy ? t.whyBusy : t.why}
+            <button className="pill why-btn" onClick={ask} disabled={busy === j.id}>
+              {busy === j.id ? t.whyBusy : t.why}
             </button>
           ))}
         <div className="traits">
