@@ -191,7 +191,7 @@ export default function Home({ locale, trending, initial }: { locale: Locale; tr
         </footer>
       </div>
 
-      {judge && result && <JudgeSheet judge={judge} result={result} t={t} onClose={() => setJudge(null)} />}
+      {judge && result && <JudgeSheet key={judge.id} judge={judge} result={result} t={t} onNav={setJudge} onClose={() => setJudge(null)} />}
     </div>
   );
 }
@@ -348,7 +348,8 @@ function Breakdown({ result, t }: { result: Result; t: Dict }) {
 
 const SHEET_TRAITS = ['gender', 'orientation', 'politics', 'income', 'religion', 'education', 'profession', 'personality', 'quirk'] as const;
 
-function JudgeSheet({ judge: j, result, t, onClose }: { judge: Judge; result: Result; t: Dict; onClose: () => void }) {
+function JudgeSheet({ judge: j, result, t, onNav, onClose }: { judge: Judge; result: Result; t: Dict; onNav: (j: Judge) => void; onClose: () => void }) {
+  const go = (d: number) => onNav(JUDGES[(j.id - 1 + d + JUDGES.length) % JUDGES.length]);
   const v = result.votes[j.id - 1];
   const [why, setWhy] = useState('');
   const [busy, setBusy] = useState(false);
@@ -356,10 +357,14 @@ function JudgeSheet({ judge: j, result, t, onClose }: { judge: Judge; result: Re
 
   useEffect(() => {
     closeRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+      else if (e.key === 'ArrowLeft') go(-1);
+      else if (e.key === 'ArrowRight') go(1);
+    };
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [onClose]); // eslint-disable-line react-hooks/exhaustive-deps -- the sheet remounts per judge (key), so go() is fresh
 
   async function ask() {
     setBusy(true);
@@ -387,9 +392,17 @@ function JudgeSheet({ judge: j, result, t, onClose }: { judge: Judge; result: Re
               {t.judge} #{j.id}
             </p>
           </div>
-          <button className="x" ref={closeRef} aria-label={t.close} onClick={onClose}>
-            ×
-          </button>
+          <div className="sh-btns">
+            <button className="x" aria-label={t.prevJudge} onClick={() => go(-1)}>
+              ‹
+            </button>
+            <button className="x" aria-label={t.nextJudge} onClick={() => go(1)}>
+              ›
+            </button>
+            <button className="x" ref={closeRef} aria-label={t.close} onClick={onClose}>
+              ×
+            </button>
+          </div>
         </div>
         <div className="vote">
           <span>{t.voted}</span>

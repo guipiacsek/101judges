@@ -116,7 +116,8 @@ footer { display: flex; justify-content: space-between; gap: 16px; margin-top: 7
 .sh-top { display: flex; align-items: center; gap: 14px; }
 .av { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 22px; font-weight: 600; flex: none; }
 .sh-top h3 { font-size: 24px; letter-spacing: -.03em; }
-.x { margin-left: auto; border: 0; background: var(--card); width: 36px; height: 36px; border-radius: 50%; font-size: 18px; flex: none; }
+.sh-btns { margin-left: auto; display: flex; gap: 6px; flex: none; }
+.x { border: 0; background: var(--card); width: 36px; height: 36px; border-radius: 50%; font-size: 18px; flex: none; }
 .vote { margin: 18px 0 10px; border-radius: 16px; padding: 14px 16px; font-size: 17px; display: flex; justify-content: space-between; align-items: center; background: var(--card); }
 .vote b { font-size: 20px; }
 .why-btn { width: 100%; margin-bottom: 6px; }
