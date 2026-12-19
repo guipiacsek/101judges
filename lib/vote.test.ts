@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseAsk, pickByOdds, seats, shuffle } from './vote.ts';
+import { guessScore, parseAsk, pickByOdds, seats, shuffle } from './vote.ts';
 
 test('parseAsk guards what reaches OpenAI', () => {
   const ok = { question: 'Best language?', options: ['C', 'C++', 'C#'] };
@@ -24,6 +24,13 @@ test('pickByOdds rolls the judge\'s odds', () => {
   assert.equal(pickByOdds('50 50', 3), -1); // wrong count
   assert.equal(pickByOdds('0 0', 2), -1); // no positive total
   assert.equal(pickByOdds('Yes', 2), -1);
+});
+
+test('guessScore drops two points per judge missed', () => {
+  assert.equal(guessScore(60, 60), 100);
+  assert.equal(guessScore(60, 72), 76);
+  assert.equal(guessScore(72, 60), 76);
+  assert.equal(guessScore(0, 101), 0);
 });
 
 test('101 seats, left to right', () => {

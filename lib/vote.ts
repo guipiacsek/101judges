@@ -28,6 +28,9 @@ export function pickByOdds(reply: string, n: number, roll = Math.random()): numb
   return n - 1;
 }
 
+// "Guess first" score out of 100: two points off per judge missed, so a guess 50 or more away scores 0.
+export const guessScore = (guess: number, actual: number) => Math.max(0, 100 - 2 * Math.abs(guess - actual));
+
 export function shuffle<T>(a: T[]): T[] {
   const b = [...a];
   for (let i = b.length - 1; i > 0; i--) {

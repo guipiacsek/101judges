@@ -4,9 +4,11 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { byVote, color, COLORS, JUDGES, type Judge } from '@/lib/judges';
 import { T, TRAITS } from '@/lib/i18n';
-import { norm, seats } from '@/lib/vote';
+import { guessScore, norm, seats } from '@/lib/vote';
 import { SUMMARIZE_AT, type Locale, type Result, type Trend } from '@/lib/types';
 import Nav from './Nav';
+
+type Guess = { pick: number; n: number }; // option index, and how many judges the visitor thinks will pick it
 
 const pct = (n: number, of: number) => (of ? Math.round((n / of) * 100) : 0);
 
@@ -18,7 +20,10 @@ export default function Home({ locale, trending, initial }: { locale: Locale; tr
   const [error, setError] = useState('');
   const [result, setResult] = useState<Result | null>(initial ?? null);
   const [judge, setJudge] = useState<Judge | null>(null);
+  const [asked, setAsked] = useState<{ question: string; options: string[] } | null>(null); // set while the visitor is guessing: hides the result
+  const [guess, setGuess] = useState<Guess | null>(null);
   const resultRef = useRef<HTMLElement>(null);
+  const errorRef = useRef<HTMLParagraphElement>(null);
   const askRef = useRef<HTMLTextAreaElement>(null);
 
   const clean = options.map((o) => o.trim());
@@ -26,13 +31,23 @@ export default function Home({ locale, trending, initial }: { locale: Locale; tr
   const canAsk = question.trim().length >= 3 && clean.length >= 2 && keys.every((k, i) => k && keys.indexOf(k) === i);
 
   useEffect(() => {
-    if (result && result !== initial) resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, [result, initial]);
+    if (asked) resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [asked]);
+
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); // the guess step scrolled away from it
+  }, [error]);
 
   async function ask() {
     if (!canAsk) return setError(t.errors.invalid);
+    const fail = (msg: string) => {
+      setError(msg);
+      setAsked(null);
+    };
     setBusy(true);
     setError('');
+    setGuess(null);
+    setAsked({ question: question.trim(), options: clean });
     try {
       const res = await fetch('/api/ask', {
         method: 'POST',
@@ -44,10 +59,10 @@ export default function Home({ locale, trending, initial }: { locale: Locale; tr
         setResult(d.result);
         history.replaceState(null, '', `/r/${d.result.id}`); // replace, so Back leaves the page instead of only changing the URL
       } else {
-        setError(t.errors[d.status === 'limit' ? (d.window === 'hour' ? 'limitHour' : 'limitDay') : d.status] ?? t.errors.error);
+        fail(t.errors[d.status === 'limit' ? (d.window === 'hour' ? 'limitHour' : 'limitDay') : d.status] ?? t.errors.error);
       }
     } catch {
-      setError(t.errors.error);
+      fail(t.errors.error);
     }
     setBusy(false);
   }
@@ -116,7 +131,7 @@ export default function Home({ locale, trending, initial }: { locale: Locale; tr
               {busy ? t.asking : t.ask}
             </button>
             {error && (
-              <p className="error" role="alert">
+              <p className="error" role="alert" ref={errorRef}>
                 {error}
               </p>
             )}
@@ -129,8 +144,19 @@ export default function Home({ locale, trending, initial }: { locale: Locale; tr
         </section>
 
         {(result || busy) && (
-          <section className={'result' + (busy ? ' busy' : '')} ref={resultRef} id="result" aria-busy={busy}>
-            {busy ? (
+          <section className="result" ref={resultRef} id="result" aria-busy={busy && !asked}>
+            {asked ? (
+              <GuessStep
+                key={asked.question + asked.options.join()}
+                {...asked}
+                t={t}
+                ready={!busy}
+                onDone={(g) => {
+                  setGuess(g);
+                  setAsked(null);
+                }}
+              />
+            ) : busy ? (
               <>
                 <div>
                   <div className="big">…</div>
@@ -139,12 +165,12 @@ export default function Home({ locale, trending, initial }: { locale: Locale; tr
                 <Hemicycle votes={'-'.repeat(101)} options={[]} t={t} pulse />
               </>
             ) : (
-              result && <Verdict result={result} t={t} onPick={setJudge} />
+              result && <Verdict result={result} guess={guess} t={t} onPick={setJudge} />
             )}
           </section>
         )}
 
-        {result && !busy && <Breakdown result={result} t={t} />}
+        {result && !busy && !asked && <Breakdown result={result} t={t} />}
 
         <section className="trending" id="trending">
           <h2>{t.trending}</h2>
@@ -204,20 +230,70 @@ function winner(votes: string, n: number) {
   return { i: counts.indexOf(max), n: max, tie: counts.filter((c) => c === max).length > 1, counts };
 }
 
-function Verdict({ result, t, onPick }: { result: Result; t: Dict; onPick: (j: Judge) => void }) {
+function GuessStep({ question, options, ready, t, onDone }: { question: string; options: string[]; ready: boolean; t: Dict; onDone: (g: Guess | null) => void }) {
+  const [pick, setPick] = useState(-1);
+  const [n, setN] = useState(50);
+  const votes = pick < 0 ? '-'.repeat(101) : String(pick).repeat(n) + '-'.repeat(101 - n);
+  return (
+    <>
+      <div className="guess">
+        <p className="asked">{question}</p>
+        <p className="guess-how">{t.guessTitle}</p>
+        <div className="picks">
+          {options.map((o, i) => (
+            <button key={i} aria-pressed={pick === i} onClick={() => setPick(i)}>
+              <i style={{ background: COLORS[i] }} />
+              {o}
+            </button>
+          ))}
+        </div>
+        {pick >= 0 && (
+          <>
+            <label className="guess-how" htmlFor="guess" style={{ display: 'block' }}>
+              {t.guessHow(options[pick])}
+            </label>
+            <div className="big">{n}</div>
+            <input id="guess" type="range" min={0} max={101} value={n} onChange={(e) => setN(+e.target.value)} />
+          </>
+        )}
+        <div className="guess-btns">
+          {pick >= 0 && (
+            <button className="pill go" onClick={() => onDone({ pick, n })}>
+              {t.guessLock}
+            </button>
+          )}
+          <button className="pill" onClick={() => onDone(null)}>
+            {t.guessSkip}
+          </button>
+        </div>
+      </div>
+      <div>
+        <Hemicycle votes={votes} options={[]} t={t} />
+        <p className="hint" role="status">
+          {ready ? t.guessReady : t.asking}
+        </p>
+      </div>
+    </>
+  );
+}
+
+function Verdict({ result, guess, t, onPick }: { result: Result; guess: Guess | null; t: Dict; onPick: (j: Judge) => void }) {
   const w = winner(result.votes, result.options.length);
   const [copied, setCopied] = useState(false);
   const summarized = result.shown !== result.question;
+  const actual = guess ? w.counts[guess.pick] : 0;
+  const score = guess ? guessScore(guess.n, actual) : 0;
 
   async function share() {
     const url = `${location.origin}/r/${result.id}`;
+    const text = guess ? `${result.question}\n${t.guessShare(guess.n, result.options[guess.pick], actual, score)}` : result.question;
     if (navigator.share) {
       try {
-        await navigator.share({ title: '101 Judges', text: result.question, url });
+        await navigator.share({ title: '101 Judges', text, url });
       } catch {}
       return;
     }
-    await navigator.clipboard.writeText(url);
+    await navigator.clipboard.writeText(guess ? `${text}\n${url}` : url);
     setCopied(true);
     setTimeout(() => setCopied(false), 1600);
   }
@@ -246,6 +322,12 @@ function Verdict({ result, t, onPick }: { result: Result; t: Dict; onPick: (j: J
             </div>
           ))}
         </div>
+        {guess && (
+          <div className="score">
+            <span>{t.guessed(guess.n, result.options[guess.pick], actual)}</span>
+            <b>{score}/100</b>
+          </div>
+        )}
         <button className="pill share" onClick={share}>
           {copied ? t.copied : t.share}
         </button>
