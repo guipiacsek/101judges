@@ -5,12 +5,13 @@ import { norm, pickByOdds, shuffle } from './vote';
 import { SUMMARIZE_AT, type Locale, type Result, type Trend } from './types';
 import { T } from './i18n';
 
-const FREE_MODEL = 'gpt-5-mini'; // shared free pool: 2.5M tokens/day
-const PAID_MODEL = 'gpt-5-nano'; // cheapest, used once the free pool is spent
+// Check both against https://developers.openai.com/api/docs/deprecations: a retired model takes the whole site down.
+const FREE_MODEL = 'gpt-5.4-mini-2026-03-17'; // in OpenAI's shared free pool (2.5M tokens/day), which lists dated names
+const PAID_MODEL = 'gpt-6-luna'; // cheapest, used once the free pool is spent
 // OpenAI's 2.5M/day is shared with any other use of the same OpenAI account; a 500k margin covers small outside use.
 const FREE_TOKENS_PER_DAY = 2_000_000;
 const PAID_CAP_NANO_USD = 900_000_000; // $0.90 per month, in billionths of a dollar
-const NANO_USD_PER_TOKEN = { in: 50, out: 400 }; // gpt-5-nano: $0.05 / $0.40 per 1M tokens
+const NANO_USD_PER_TOKEN = { in: 100, out: 500 }; // gpt-6-luna: $0.10 / $0.50 per 1M tokens
 const LIMITS = { ask: [10, 20], why: [20, 40] }; // per IP: [per hour, per day]
 const MAX_OUT = { vote: 64, screen: 500, why: 120 }; // max_completion_tokens per call
 const TTL = 90 * 86400;
@@ -145,7 +146,7 @@ async function openai(path: string, body: object) {
 async function chat(tier: Tier, maxOut: number, system: string, user: string, u: Usage, extra: object = {}) {
   const d = await openai('chat/completions', {
     model: tier === 'free' ? FREE_MODEL : PAID_MODEL,
-    reasoning_effort: 'minimal',
+    reasoning_effort: 'none',
     max_completion_tokens: maxOut,
     messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
     ...extra,
