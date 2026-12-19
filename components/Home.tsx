@@ -7,6 +7,7 @@ import { T, TRAITS } from '@/lib/i18n';
 import { guessScore, norm, seats } from '@/lib/vote';
 import { SUMMARIZE_AT, type Locale, type Result, type Trend } from '@/lib/types';
 import Nav from './Nav';
+import Traits from './Traits';
 
 type Guess = { pick: number; n: number }; // option index, and how many judges the visitor thinks will pick it
 
@@ -88,6 +89,9 @@ export default function Home({ locale, trending, initial }: { locale: Locale; tr
               Judges
             </h1>
             <p className="lede">{t.lede}</p>
+            <Link className="to-match" href={t.matchHref}>
+              {t.match} →
+            </Link>
             {!result && !busy && (
               <div className="idle">
                 <Hemicycle votes={'-'.repeat(101)} options={[]} t={t} />
@@ -428,8 +432,6 @@ function Breakdown({ result, t }: { result: Result; t: Dict }) {
   );
 }
 
-const SHEET_TRAITS = ['gender', 'orientation', 'politics', 'income', 'religion', 'education', 'profession', 'personality', 'quirk'] as const;
-
 function JudgeSheet({ judge: j, result, t, onNav, onClose }: { judge: Judge; result: Result; t: Dict; onNav: (j: Judge) => void; onClose: () => void }) {
   const go = (d: number) => onNav(JUDGES[(j.id - 1 + d + JUDGES.length) % JUDGES.length]);
   const v = result.votes[j.id - 1];
@@ -502,14 +504,7 @@ function JudgeSheet({ judge: j, result, t, onNav, onClose }: { judge: Judge; res
               {busy === j.id ? t.whyBusy : t.why}
             </button>
           ))}
-        <div className="traits">
-          {SHEET_TRAITS.map((k) => (
-            <div key={k}>
-              <small>{t.traitLabels[k]}</small>
-              <span>{j[k]}</span>
-            </div>
-          ))}
-        </div>
+        <Traits judge={j} t={t} />
       </div>
     </div>
   );

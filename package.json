@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test lib/vote.test.ts"
+    "test": "node --test lib/vote.test.ts lib/match.test.ts"
   },
   "dependencies": {
     "next": "16.4.6",
